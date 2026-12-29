@@ -22,8 +22,8 @@ let currentName = "";
 let ambient = null;
 
 const PALETTE = [0xffd34d, 0x2ee6a8, 0x22d3ee, 0xff2e88, 0xff7ab8, 0xa855f7];
-const PINK = ["#ffffff", "#ffd6ea", "#ff7ab8", "#ff2e88", "#e879f9"];
-const EMERALD = ["#ffffff", "#ccfff2", "#34f5c5", "#2ee6a8", "#22d3ee"];
+const PINK = ["#ffb7d9", "#ff7ab8", "#ff2e88", "#e879f9", "#d6336c"];
+const EMERALD = ["#8ff5dc", "#34f5c5", "#2ee6a8", "#22d3ee", "#0ea47a"];
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>/{}[]()=+-*#$%&@!?;:.";
 
 /* ---------- glyph atlas (one texture, every character) ---------- */
@@ -161,7 +161,7 @@ function buildTypography(name) {
     uniforms: textUniforms,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     vertexShader: `
       attribute vec3 aStart;
       attribute vec3 aColor;
@@ -186,7 +186,7 @@ function buildTypography(name) {
         gl_PointSize = aSize * uPixelRatio * (64.0 / -mv.z);
         vColor = aColor;
         vGlyph = aGlyph;
-        vAlpha = smoothstep(0.0, 0.12, k) * (0.72 + 0.28 * sin(uTime * 2.0 + aSeed * 3.0));
+        vAlpha = smoothstep(0.0, 0.12, k);
       }`,
     fragmentShader: `
       uniform sampler2D uAtlas;
