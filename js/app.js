@@ -268,9 +268,9 @@ function buildParticles(name, settled) {
   const step = phone ? 4 : 3;
   const lines = [
     { pts: capLine(sample("HAPPY", yHappy, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 300 : 1400), delay: 0 },
-    { pts: capLine(sample("NEW YEAR", yNewYear, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 330 : 1600), delay: 1050 },
-    { pts: capLine(sample(name, yName, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, ROSE, phone ? 3 : 2, true), phone ? 420 : 1800), delay: 2100 },
-    { pts: capLine(sample(`✦ ${YEAR} ✦`, yYear, "600", '"JetBrains Mono", monospace', yearSize, GOLD, 2, false), phone ? 100 : 400), delay: 3150 },
+    { pts: capLine(sample("NEW YEAR", yNewYear, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 330 : 1600), delay: 1500 },
+    { pts: capLine(sample(name, yName, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, ROSE, phone ? 3 : 2, true), phone ? 420 : 1800), delay: 3000 },
+    { pts: capLine(sample(`✦ ${YEAR} ✦`, yYear, "600", '"JetBrains Mono", monospace', yearSize, GOLD, 2, false), phone ? 100 : 400), delay: 4500 },
   ];
 
   const ornPts = [];
@@ -280,27 +280,27 @@ function buildParticles(name, settled) {
     ornPts.push({ tx: x, ty: yOrnament, color: "#f2c14e" });
   }
   ornPts.push({ tx: cx, ty: yOrnament, color: "#fff3d6" });
-  lines.push({ pts: ornPts, delay: 3150 });
+  lines.push({ pts: ornPts, delay: 4500 });
 
   particles = [];
   for (const line of lines) {
+    // Vortex centre = the word's own centre.
+    let sumY = 0;
+    for (const q of line.pts) sumY += q.ty;
+    const lineCy = line.pts.length ? sumY / line.pts.length : cy;
     for (const q of line.pts) {
-      // Letters stream in from below and the sides, swirling to their place.
-      const fromBelow = Math.random() < 0.72;
       particles.push({
         tx: q.tx,
         ty: q.ty,
-        sx: fromBelow
-          ? q.tx + (Math.random() - 0.5) * W * 0.85
-          : (Math.random() < 0.5 ? -30 - Math.random() * 60 : W + 30 + Math.random() * 60),
-        sy: fromBelow
-          ? stageH + 20 + Math.random() * 220
-          : Math.random() * stageH,
+        cx,
+        cy: lineCy,
+        r0: 55 + Math.random() * Math.min(W, stageH) * 0.42,
+        a0: Math.random() * Math.PI * 2,
+        spin: (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.4),
         ax: ((Math.random() * glyphs.length) | 0) * CELL,
         ay: colorRow.get(q.color) || 0,
-        delay: reduceMotion ? 0 : line.delay + (q.tx / W) * 320 + Math.random() * 170,
-        dur: reduceMotion ? 60 : 820 + Math.random() * 340,
-        phase: Math.random() * Math.PI * 2,
+        delay: reduceMotion ? 0 : line.delay + Math.random() * 260,
+        dur: reduceMotion ? 60 : 1150 + Math.random() * 350,
       });
     }
   }
@@ -364,9 +364,12 @@ function drawParticles(t) {
     if (k <= 0) { allSettled = false; continue; }
     if (k < 1) allSettled = false;
     const e = k >= 1 ? 1 : easeOutCubic(k);
-    const swirl = (1 - e) * 34;
-    const x = p.sx + (p.tx - p.sx) * e + Math.cos(p.phase + e * 3.2) * swirl;
-    const y = p.sy + (p.ty - p.sy) * e + Math.sin(p.phase + e * 3.2) * swirl;
+    const ang = p.a0 + e * p.spin;
+    const r = p.r0 * (1 - e * 0.5);
+    const vx = p.cx + Math.cos(ang) * r;
+    const vy = p.cy + Math.sin(ang) * r * 0.62;
+    const x = vx + (p.tx - vx) * e;
+    const y = vy + (p.ty - vy) * e;
     if (y > stageH + 16 || y < -16 || x < -16 || x > W + 16) continue;
     const alpha = Math.round((0.35 + 0.65 * e) * 10) / 10;
     if (alpha !== lastAlpha) {
