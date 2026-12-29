@@ -43,7 +43,7 @@ const ROSE = ["#ffe3ec", "#ffb7cd", "#ff8fab", "#ffd97a"];
 /* ---------------- sizing ---------------- */
 
 function codeBarHeight() {
-  return window.innerWidth <= 560 ? 116 : 128;
+  return window.innerWidth <= 560 ? 108 : 128;
 }
 
 function resize() {
@@ -234,16 +234,20 @@ function buildParticles(name, settled) {
   silhouette = [];
 
   // Layout, top to bottom: year, HAPPY, NEW YEAR, ornament, name.
-  const yearSize = Math.max(17, base * 0.052);
-  const happySize = base * (W < 560 ? 0.2 : 0.185);
-  const nameSize = base * (W < 560 ? 0.25 : 0.18);
+  const phone = W < 560;
+  const yearSize = Math.max(17, base * (phone ? 0.058 : 0.052));
+  const happySize = base * (phone ? 0.22 : 0.185);
+  const nameSize = base * (phone ? 0.27 : 0.18);
 
-  const cy = stageH * 0.44;
-  const yYear = cy - happySize * 1.88;
-  const yHappy = cy - happySize * 1.1;
-  const yNewYear = cy - happySize * 0.02;
-  const yOrnament = cy + happySize * 0.66;
-  const yName = yOrnament + nameSize * 0.82;
+  // On a phone the greeting spreads over the full portrait height,
+  // like the vertical reel it came from.
+  const cy = stageH * (phone ? 0.46 : 0.44);
+  const spread = phone ? 1.42 : 1;
+  const yYear = cy - happySize * 1.88 * spread;
+  const yHappy = cy - happySize * 1.1 * spread;
+  const yNewYear = cy - happySize * 0.02 * spread;
+  const yOrnament = cy + happySize * 0.66 * spread;
+  const yName = yOrnament + nameSize * (phone ? 1.0 : 0.82);
 
   const remember = (text, y, color) =>
     silhouette.push({ text, x: cx, y, font: g.font, color });
@@ -251,9 +255,9 @@ function buildParticles(name, settled) {
   g.clearRect(0, 0, off.width, off.height);
   fitFont(g, `✦ ${YEAR} ✦`, "600", '"JetBrains Mono", monospace', yearSize, maxW);
   remember(`✦ ${YEAR} ✦`, yYear, "#ffe3a3");
-  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]])
+  for (const [dx, dy] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]])
     g.fillText(`✦ ${YEAR} ✦`, cx + dx, yYear + dy);
-  sampleLine(g, `✦ ${YEAR} ✦`, cx, yYear, GOLD, 2, points, 1.2);
+  sampleLine(g, `✦ ${YEAR} ✦`, cx, yYear, GOLD, 2, points, 1.05);
 
   g.clearRect(0, 0, off.width, off.height);
   fitFont(g, "HAPPY", "700", '"Cinzel", Georgia, serif', happySize, maxW);
