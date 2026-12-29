@@ -13,10 +13,13 @@ const nameForm = document.getElementById("nameForm");
 const nameInput = document.getElementById("nameInput");
 const controls = document.getElementById("controls");
 const toast = document.getElementById("toast");
+const fallbackPanel = document.getElementById("fallbackPanel");
+const fallbackName = document.getElementById("fallbackName");
 
 const now = new Date();
 const YEAR = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
 document.getElementById("yearLabel").textContent = String(YEAR);
+document.getElementById("fallbackYear").textContent = `✦ ${YEAR} ✦`;
 document.title = `Happy New Year ${YEAR} Studio`;
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,7 +91,11 @@ const lanternSprite = (() => {
   body.addColorStop(1, "#e8761e");
   g.fillStyle = body;
   g.beginPath();
-  g.roundRect(36, 30, 24, 36, 7);
+  g.moveTo(43, 30);
+  g.lineTo(53, 30); g.quadraticCurveTo(60, 30, 60, 37);
+  g.lineTo(60, 59); g.quadraticCurveTo(60, 66, 53, 66);
+  g.lineTo(43, 66); g.quadraticCurveTo(36, 66, 36, 59);
+  g.lineTo(36, 37); g.quadraticCurveTo(36, 30, 43, 30);
   g.fill();
   g.fillStyle = "rgba(120,50,5,0.55)";
   g.fillRect(36, 30, 24, 3);
@@ -478,13 +485,23 @@ function showToast(text) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
 }
 
+function showFallback() {
+  // Plain golden greeting, shown if canvas letters cannot run on this
+  // browser (blocked canvas readback, lost GPU context, old engine...).
+  fallbackName.textContent = currentName;
+  fallbackPanel.hidden = false;
+  entryPanel.classList.add("gone");
+  mode = "done";
+  controls.hidden = false;
+  requestAnimationFrame(() => controls.classList.add("show"));
+}
+
 async function reveal(name) {
   currentName = name.trim().slice(0, 24);
   if (!currentName) return;
-  entryPanel.classList.add("gone");
+  fallbackPanel.hidden = true;
   controls.classList.remove("show");
   controls.hidden = true;
-  mode = "reveal";
 
   // Wait briefly for the display fonts so the sampled letters keep their shape.
   try {
@@ -493,18 +510,26 @@ async function reveal(name) {
         document.fonts.load('700 80px Cinzel'),
         document.fonts.load('80px "Great Vibes"'),
       ]),
-      new Promise((r) => setTimeout(r, 900)),
+      new Promise((r) => setTimeout(r, 700)),
     ]);
   } catch (_) { /* fall back to Georgia / cursive */ }
 
-  buildParticles(currentName, false);
+  try {
+    buildParticles(currentName, false);
+    if (particles.length < 80) throw new Error("no letters sampled");
+  } catch (_) {
+    showFallback();
+    return;
+  }
+  entryPanel.classList.add("gone");
+  mode = "reveal";
   revealStart = performance.now();
-
 }
 
 function backToEntry() {
   mode = "entry";
   particles = [];
+  fallbackPanel.hidden = true;
   controls.classList.remove("show");
   controls.hidden = true;
   entryPanel.classList.remove("gone");
@@ -567,21 +592,37 @@ canvas.addEventListener("pointerdown", (ev) => {
 /* ---------------- main loop ---------------- */
 
 let lastT = performance.now();
+let frameFailed = false;
 function frame(t) {
   const dt = Math.min(50, t - lastT);
   lastT = t;
-  drawBackground(t);
-  if (mode === "entry") drawVortex(t);
-  drawLanterns(t, dt);
-  if (mode === "reveal" || mode === "done") drawParticles(t);
-  drawBursts(dt);
-
-  if (mode === "done" && t - lastBurst > 4200 && !reduceMotion) {
-    lastBurst = t;
-    burst(W * (0.15 + Math.random() * 0.7), stageH * (0.14 + Math.random() * 0.3));
+  try {
+    drawBackground(t);
+    if (mode === "entry") drawVortex(t);
+    drawLanterns(t, dt);
+    if ((mode === "reveal" || mode === "done") && fallbackPanel.hidden) drawParticles(t);
+    drawBursts(dt);
+    if (mode === "done" && fallbackPanel.hidden && t - lastBurst > 4200 && !reduceMotion) {
+      lastBurst = t;
+      burst(W * (0.15 + Math.random() * 0.7), stageH * (0.14 + Math.random() * 0.3));
+    }
+  } catch (_) {
+    if (!frameFailed) {
+      frameFailed = true;
+      if (currentName) showFallback();
+    }
   }
   requestAnimationFrame(frame);
 }
+
+canvas.addEventListener("contextlost", (ev) => {
+  ev.preventDefault();
+  if (currentName) showFallback();
+});
+canvas.addEventListener("contextrestored", () => {
+  resize();
+  if (currentName && fallbackPanel.hidden) buildParticles(currentName, true);
+});
 
 window.addEventListener("resize", resize);
 resize();
