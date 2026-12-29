@@ -1,8 +1,8 @@
 # Happy New Year Studio
 
 Type your name, and thousands of tiny letters swirl together into a golden
-**Happy New Year** greeting — with rising lanterns, letter fireworks, and the
-little strip of "code" that draws it all running at the bottom.
+**Happy New Year** greeting — with rising lanterns and letter fireworks,
+full-screen in phone portrait.
 
 ## How it works
 

@@ -13,9 +13,6 @@ const nameForm = document.getElementById("nameForm");
 const nameInput = document.getElementById("nameInput");
 const controls = document.getElementById("controls");
 const toast = document.getElementById("toast");
-const codeBody = document.getElementById("codeBody");
-const codeFn = document.getElementById("codeFn");
-const codeLn = document.getElementById("codeLn");
 
 const now = new Date();
 const YEAR = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
@@ -35,6 +32,9 @@ let lanterns = [];
 let bursts = [];
 let lastBurst = 0;
 let silhouette = [];
+let silhouetteCanvas = null;
+let silhouetteY = 0;
+let bgCanvas = null;
 
 const GLYPHS = "HAPPYNEWYEAR0123456789*+.:·✦";
 const GOLD = ["#fff3d6", "#ffe3a3", "#f2c14e", "#e8a91c", "#ffd97a"];
@@ -42,18 +42,15 @@ const ROSE = ["#ffe3ec", "#ffb7cd", "#ff8fab", "#ffd97a"];
 
 /* ---------------- sizing ---------------- */
 
-function codeBarHeight() {
-  return window.innerWidth <= 560 ? 108 : 128;
-}
-
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 1.6);
+  DPR = window.innerWidth < 560 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
   W = window.innerWidth;
   H = window.innerHeight;
-  stageH = H - codeBarHeight();
+  stageH = H;
   canvas.width = Math.round(W * DPR);
   canvas.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  paintBackgroundCache();
   makeStars();
   makeLanterns();
   if ((mode === "reveal" || mode === "done") && currentName) {
@@ -62,7 +59,7 @@ function resize() {
 }
 
 function makeStars() {
-  const count = Math.round((W * stageH) / 9000);
+  const count = Math.round((W * stageH) / 16000);
   stars = Array.from({ length: count }, () => ({
     x: Math.random() * W,
     y: Math.random() * stageH,
@@ -133,18 +130,27 @@ function drawLanterns(t, dt) {
 
 /* ---------------- background ---------------- */
 
-function drawBackground(t) {
-  const grad = ctx.createRadialGradient(W / 2, stageH * 0.42, 40, W / 2, stageH * 0.42, Math.max(W, stageH) * 0.85);
+function paintBackgroundCache() {
+  bgCanvas = document.createElement("canvas");
+  bgCanvas.width = Math.max(2, Math.round(W));
+  bgCanvas.height = Math.max(2, Math.round(H));
+  const g = bgCanvas.getContext("2d");
+  const grad = g.createRadialGradient(W / 2, stageH * 0.42, 40, W / 2, stageH * 0.42, Math.max(W, stageH) * 0.85);
   grad.addColorStop(0, "#341a63");
   grad.addColorStop(0.45, "#190a33");
   grad.addColorStop(1, "#05020c");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+}
+
+function drawBackground(t, forSave = false) {
+  ctx.clearRect(0, 0, W, H);
+  if (forSave && bgCanvas) ctx.drawImage(bgCanvas, 0, 0, W, H);
+  ctx.fillStyle = "#fff6dd";
 
   for (const s of stars) {
     const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase + (t / 1000) * s.speed));
     ctx.globalAlpha = a;
-    ctx.fillStyle = "#fff6dd";
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
@@ -229,7 +235,7 @@ function buildParticles(name, settled) {
   const cx = W / 2;
   const maxW = W * (W < 560 ? 0.94 : 0.86);
   const base = Math.min(W, stageH);
-  const step = 3;
+  const step = W < 560 ? 4 : 3;
   const points = [];
   silhouette = [];
 
@@ -241,8 +247,8 @@ function buildParticles(name, settled) {
 
   // On a phone the greeting spreads over the full portrait height,
   // like the vertical reel it came from.
-  const cy = stageH * (phone ? 0.46 : 0.44);
-  const spread = phone ? 1.42 : 1;
+  const cy = stageH * (phone ? 0.47 : 0.44);
+  const spread = phone ? 1.55 : 1;
   const yYear = cy - happySize * 1.88 * spread;
   const yHappy = cy - happySize * 1.1 * spread;
   const yNewYear = cy - happySize * 0.02 * spread;
@@ -289,10 +295,10 @@ function buildParticles(name, settled) {
   remember(name, yName, "#ff8fab");
   for (const [dx, dy] of [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]])
     g.fillText(name, cx + dx, yName + dy);
-  sampleLine(g, name, cx, yName, ROSE, 2, points, 1.3);
+  sampleLine(g, name, cx, yName, ROSE, W < 560 ? 3 : 2, points, 1.3);
 
   // Cap the particle count for smooth phones, keeping an even spread.
-  const cap = W < 560 ? 7000 : 12000;
+  const cap = W < 560 ? 3400 : 9000;
   let chosen = points;
   if (points.length > cap) {
     chosen = [];
@@ -300,20 +306,39 @@ function buildParticles(name, settled) {
     for (let i = 0; i < cap; i++) chosen.push(points[Math.floor(i * stride)]);
   }
 
+  silhouetteY = Math.max(0, Math.floor(yYear - happySize * 0.7));
+  const silhouetteH = Math.min(stageH - silhouetteY, Math.ceil(yName - silhouetteY + nameSize * 0.8));
+  silhouetteCanvas = document.createElement("canvas");
+  silhouetteCanvas.width = Math.max(2, Math.round(W));
+  silhouetteCanvas.height = Math.max(2, silhouetteH);
+  const sg = silhouetteCanvas.getContext("2d");
+  sg.textAlign = "center";
+  sg.textBaseline = "middle";
+  sg.shadowColor = "rgba(242,193,78,0.9)";
+  sg.shadowBlur = 20;
+  for (const line of silhouette) {
+    sg.font = line.font;
+    sg.fillStyle = line.color;
+    sg.fillText(line.text, line.x, line.y - silhouetteY);
+  }
+
   const nameGlyphs = (name.replace(/\s+/g, "") + GLYPHS).toUpperCase();
   particles = chosen.map((p, i) => {
     // Start on a wide spiral so the greeting visibly swirls together.
     const angle = Math.random() * Math.PI * 2;
     const radius = Math.max(W, stageH) * (0.35 + Math.random() * 0.55);
+    const glyph = nameGlyphs[(Math.random() * nameGlyphs.length) | 0];
+    const size = [7, 8.5, 10][(Math.random() * 3) | 0] * (p.sizeScale || 1);
     return {
       ...p,
       sx: cx + Math.cos(angle) * radius,
       sy: stageH / 2 + Math.sin(angle) * radius * 0.8,
       angle,
-      glyph: nameGlyphs[(Math.random() * nameGlyphs.length) | 0],
-      size: [7, 8.5, 10][(Math.random() * 3) | 0] * (p.sizeScale || 1),
-      delay: reduceMotion ? 0 : Math.random() * 900 + (i % 7) * 60,
-      dur: reduceMotion ? 60 : 2100 + Math.random() * 900,
+      glyph,
+      size,
+      sprite: glyphSprite(glyph, p.color, size),
+      delay: reduceMotion ? 0 : Math.random() * 450 + (i % 7) * 30,
+      dur: reduceMotion ? 60 : 1300 + Math.random() * 600,
       phase: Math.random() * Math.PI * 2,
       x: settled ? p.tx : cx + Math.cos(angle) * radius,
       y: settled ? p.ty : stageH / 2 + Math.sin(angle) * radius * 0.8,
@@ -350,18 +375,11 @@ function drawParticles(t) {
 
   // A faint golden silhouette fades in under the letters as they land,
   // so the greeting glows like the lantern-lit scene it came from.
-  const glowK = Math.min(1, Math.max(0, elapsed / 3200));
-  if (glowK > 0) {
-    ctx.save();
+  const glowK = Math.min(1, Math.max(0, elapsed / 2000));
+  if (glowK > 0 && silhouetteCanvas) {
     ctx.globalAlpha = 0.13 * glowK;
-    ctx.shadowColor = "rgba(242,193,78,0.9)";
-    ctx.shadowBlur = 20;
-    for (const line of silhouette) {
-      ctx.font = line.font;
-      ctx.fillStyle = line.color;
-      ctx.fillText(line.text, line.x, line.y);
-    }
-    ctx.restore();
+    ctx.drawImage(silhouetteCanvas, 0, silhouetteY, W, silhouetteCanvas.height);
+    ctx.globalAlpha = 1;
   }
 
   for (const p of particles) {
@@ -376,9 +394,10 @@ function drawParticles(t) {
     let y = p.sy + (p.ty - p.sy) * e + Math.sin(sa) * swirl * (1 - e);
 
     if (k >= 1) {
-      // Gentle breathing + shimmer once settled.
-      x += Math.sin(t / 1400 + p.phase) * 1.1;
-      y += Math.cos(t / 1700 + p.phase) * 1.1;
+      // Gentle breathing once settled.
+      const breathe = Math.sin(t / 1500 + p.phase);
+      x += breathe * 1.1;
+      y += breathe * 0.7;
       // Pointer pushes letters aside, they spring back.
       const dx = x - pointer.x;
       const dy = y - pointer.y;
@@ -394,7 +413,7 @@ function drawParticles(t) {
     p.x = x; p.y = y;
     const twinkle = 0.72 + 0.28 * Math.sin(t / 420 + p.phase * 3);
     ctx.globalAlpha = (0.25 + 0.75 * e) * twinkle;
-    ctx.drawImage(glyphSprite(p.glyph, p.color, p.size), x - 10, y - 10, 20, 20);
+    ctx.drawImage(p.sprite, x - 9, y - 9, 18, 18);
   }
   ctx.globalAlpha = 1;
 
@@ -402,7 +421,6 @@ function drawParticles(t) {
     mode = "done";
     controls.hidden = false;
     requestAnimationFrame(() => controls.classList.add("show"));
-    setCodeStep(5);
     burst(W * 0.24, stageH * 0.3);
     burst(W * 0.76, stageH * 0.26);
   }
@@ -450,33 +468,6 @@ function drawBursts(dt) {
   ctx.globalAlpha = 1;
 }
 
-/* ---------------- code strip ---------------- */
-
-const CODE_LINES = [
-  { html: '<span class="kw">void</span> <span class="fn">render</span>(){', fn: "render()" },
-  { html: '  <span class="fn">swirl</span>(letters, <span class="num">360</span>);', fn: "swirl()" },
-  { html: '  <span class="fn">name</span>(you);', fn: "name()" },
-  { html: '  <span class="fn">lantern</span>(<span class="num">24</span>);', fn: "lantern()" },
-  { html: '  <span class="fn">spark</span>(gold);', fn: "spark()" },
-  { html: '  <span class="fn">wish</span>(<span class="num">' + YEAR + '</span>);', fn: "wish()" },
-  { html: "}", fn: "render()" },
-];
-const CODE_START = 101;
-let codeStep = 2;
-
-function renderCode() {
-  codeBody.innerHTML = CODE_LINES.map((line, i) =>
-    `<span class="row${i === codeStep ? " active" : ""}"><span class="ln">${CODE_START + i}</span>${line.html}</span>`
-  ).join("");
-  codeFn.textContent = CODE_LINES[codeStep].fn;
-  codeLn.textContent = `Ln ${CODE_START + codeStep}`;
-}
-
-function setCodeStep(i) {
-  codeStep = i;
-  renderCode();
-}
-
 /* ---------------- flow ---------------- */
 
 let toastTimer = 0;
@@ -494,7 +485,6 @@ async function reveal(name) {
   controls.classList.remove("show");
   controls.hidden = true;
   mode = "reveal";
-  setCodeStep(1);
 
   // Wait briefly for the display fonts so the sampled letters keep their shape.
   try {
@@ -510,8 +500,6 @@ async function reveal(name) {
   buildParticles(currentName, false);
   revealStart = performance.now();
 
-  const steps = [1, 2, 3, 4];
-  steps.forEach((s, i) => setTimeout(() => { if (mode === "reveal") setCodeStep(s); }, 500 + i * 750));
 }
 
 function backToEntry() {
@@ -520,7 +508,6 @@ function backToEntry() {
   controls.classList.remove("show");
   controls.hidden = true;
   entryPanel.classList.remove("gone");
-  setCodeStep(2);
   const url = new URL(window.location.href);
   url.searchParams.delete("name");
   history.replaceState(null, "", url);
@@ -554,7 +541,7 @@ document.getElementById("copyBtn").addEventListener("click", async () => {
 document.getElementById("saveBtn").addEventListener("click", () => {
   // One clean frame: background, lanterns and letters, no page chrome.
   const t = performance.now();
-  drawBackground(t);
+  drawBackground(t, true);
   drawLanterns(t, 0);
   drawParticles(t);
   canvas.toBlob((blob) => {
@@ -598,7 +585,6 @@ function frame(t) {
 
 window.addEventListener("resize", resize);
 resize();
-renderCode();
 requestAnimationFrame(frame);
 
 // Shared link: ?name=... plays the greeting straight away.
