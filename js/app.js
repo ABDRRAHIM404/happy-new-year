@@ -1,9 +1,7 @@
 "use strict";
 
-/* Happy New Year Studio
-   Thousands of tiny letters swirl in a vortex, then settle into the greeting.
-   Inspired by ASCII / particle-text creative coding: the picture is made of
-   characters, lanterns rise, and the "code" that draws it runs at the bottom. */
+/* Black screen, one question. After the name: fireworks rise and burst,
+   then the greeting builds from below, made entirely of tiny code letters. */
 
 const canvas = document.getElementById("scene");
 const ctx = canvas.getContext("2d");
@@ -18,14 +16,12 @@ const fallbackName = document.getElementById("fallbackName");
 
 const now = new Date();
 const YEAR = now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
-document.getElementById("yearLabel").textContent = String(YEAR);
 document.getElementById("fallbackYear").textContent = `✦ ${YEAR} ✦`;
-document.title = `Happy New Year ${YEAR} Studio`;
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let W = 0, H = 0, stageH = 0, DPR = 1;
-let mode = "entry"; // entry | reveal | done
+let mode = "entry"; // entry | celebration | reveal | done
 let currentName = "";
 let particles = [];
 let revealStart = 0;
@@ -34,6 +30,10 @@ let stars = [];
 let lanterns = [];
 let bursts = [];
 let lastBurst = 0;
+let rockets = [];
+let celebrationStart = 0;
+let lastLaunch = 0;
+let pendingFallback = false;
 let silhouette = [];
 let silhouetteCanvas = null;
 let silhouetteY = 0;
@@ -56,7 +56,7 @@ function resize() {
   paintBackgroundCache();
   makeStars();
   makeLanterns();
-  if ((mode === "reveal" || mode === "done") && currentName) {
+  if ((mode === "celebration" || mode === "reveal" || mode === "done") && currentName && !pendingFallback) {
     buildParticles(currentName, mode === "done");
   }
 }
@@ -152,7 +152,17 @@ function paintBackgroundCache() {
 
 function drawBackground(t, forSave = false) {
   ctx.clearRect(0, 0, W, H);
-  if (forSave && bgCanvas) ctx.drawImage(bgCanvas, 0, 0, W, H);
+  if (bgCanvas) {
+    let alpha = 0;
+    if (forSave || mode === "reveal" || mode === "done") alpha = 1;
+    else if (mode === "celebration") alpha = Math.min(1, (t - celebrationStart) / 1400);
+    if (alpha > 0) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(bgCanvas, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (mode === "entry" && !forSave) return;
   ctx.fillStyle = "#fff6dd";
 
   for (const s of stars) {
@@ -161,35 +171,6 @@ function drawBackground(t, forSave = false) {
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-/* ---------------- entry vortex emblem ---------------- */
-
-function drawVortex(t) {
-  const cx = W / 2;
-  const cy = stageH * 0.5;
-  const R = Math.min(W, stageH) * 0.42;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  for (let ring = 0; ring < 3; ring++) {
-    const radius = R * (1 - ring * 0.24);
-    const count = 90 - ring * 22;
-    const dir = ring % 2 === 0 ? 1 : -1;
-    const rot = dir * (t / (5200 + ring * 2600));
-    ctx.font = `${ring === 0 ? 11 : 9}px "JetBrains Mono", monospace`;
-    for (let i = 0; i < count; i++) {
-      const a = rot + (i / count) * Math.PI * 2;
-      const wobble = Math.sin(a * 3 + t / 900) * 6;
-      const x = cx + Math.cos(a) * (radius + wobble);
-      const y = cy + Math.sin(a) * (radius + wobble) * 0.92;
-      const fade = 0.14 + 0.3 * (0.5 + 0.5 * Math.sin(a * 2 - t / 700));
-      ctx.globalAlpha = fade;
-      ctx.fillStyle = ring === 1 ? "#ffb7cd" : "#f2c14e";
-      ctx.fillText(GLYPHS[(i * 7 + ring * 3) % GLYPHS.length], x, y);
-    }
   }
   ctx.globalAlpha = 1;
 }
@@ -332,23 +313,24 @@ function buildParticles(name, settled) {
   const nameGlyphs = (name.replace(/\s+/g, "") + GLYPHS).toUpperCase();
   particles = chosen.map((p, i) => {
     // Start on a wide spiral so the greeting visibly swirls together.
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.max(W, stageH) * (0.35 + Math.random() * 0.55);
     const glyph = nameGlyphs[(Math.random() * nameGlyphs.length) | 0];
     const size = [7, 8.5, 10][(Math.random() * 3) | 0] * (p.sizeScale || 1);
+    const sx = p.tx + (Math.random() - 0.5) * 90;
+    const sy = stageH + 30 + Math.random() * 260;
     return {
       ...p,
-      sx: cx + Math.cos(angle) * radius,
-      sy: stageH / 2 + Math.sin(angle) * radius * 0.8,
-      angle,
+      sx,
+      sy,
+      angle: Math.random() * Math.PI * 2,
       glyph,
       size,
       sprite: glyphSprite(glyph, p.color, size),
-      delay: reduceMotion ? 0 : Math.random() * 450 + (i % 7) * 30,
-      dur: reduceMotion ? 60 : 1300 + Math.random() * 600,
+      // Bottom lines land first, the greeting builds upward.
+      delay: reduceMotion ? 0 : (1 - p.ty / stageH) * 750 + Math.random() * 260,
+      dur: reduceMotion ? 60 : 1250 + Math.random() * 550,
       phase: Math.random() * Math.PI * 2,
-      x: settled ? p.tx : cx + Math.cos(angle) * radius,
-      y: settled ? p.ty : stageH / 2 + Math.sin(angle) * radius * 0.8,
+      x: settled ? p.tx : sx,
+      y: settled ? p.ty : sy,
     };
   });
 }
@@ -395,8 +377,8 @@ function drawParticles(t) {
     const e = easeOutCubic(k);
 
     // Spiral swirl that dies away as the letter lands.
-    const swirl = (1 - e) * 130;
-    const sa = p.angle + e * 4.2;
+    const swirl = (1 - e) * 42;
+    const sa = p.angle + e * 2.4;
     let x = p.sx + (p.tx - p.sx) * e + Math.cos(sa) * swirl * (1 - e);
     let y = p.sy + (p.ty - p.sy) * e + Math.sin(sa) * swirl * (1 - e);
 
@@ -435,8 +417,44 @@ function drawParticles(t) {
 
 /* ---------------- fireworks ---------------- */
 
-function burst(x, y) {
-  const colors = ["#f2c14e", "#ffe3a3", "#ff8fab", "#b8a7ff", "#ffffff"];
+function launchRocket() {
+  rockets.push({
+    x: W * (0.12 + Math.random() * 0.76),
+    y: stageH + 10,
+    vy: -(stageH * (0.75 + Math.random() * 0.35)),
+    targetY: stageH * (0.12 + Math.random() * 0.38),
+    hue: ["#f2c14e", "#ff8fab", "#8ecbff", "#b8a7ff", "#ffffff"][(Math.random() * 5) | 0],
+  });
+}
+
+function drawRockets(dt) {
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '11px "JetBrains Mono", monospace';
+  rockets = rockets.filter((r) => r.y > r.targetY);
+  for (const r of rockets) {
+    r.y += (r.vy * dt) / 1000;
+    r.vy += (stageH * 0.55 * dt) / 1000;
+    if (r.y <= r.targetY || r.vy >= -40) {
+      burst(r.x, Math.max(40, r.y), r.hue);
+      r.y = -9999;
+      continue;
+    }
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = r.hue;
+    ctx.fillText("*", r.x, r.y);
+    ctx.globalAlpha = 0.45;
+    ctx.fillText(":", r.x, r.y + 14);
+    ctx.globalAlpha = 0.2;
+    ctx.fillText(".", r.x, r.y + 26);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function burst(x, y, mainColor) {
+  const colors = mainColor
+    ? [mainColor, mainColor, "#ffe3a3", "#ffffff"]
+    : ["#f2c14e", "#ffe3a3", "#ff8fab", "#b8a7ff", "#ffffff"];
   const sparks = [];
   const n = 46;
   for (let i = 0; i < n; i++) {
@@ -514,21 +532,29 @@ async function reveal(name) {
     ]);
   } catch (_) { /* fall back to Georgia / cursive */ }
 
+  pendingFallback = false;
   try {
     buildParticles(currentName, false);
     if (particles.length < 80) throw new Error("no letters sampled");
   } catch (_) {
-    showFallback();
-    return;
+    pendingFallback = true;
   }
   entryPanel.classList.add("gone");
-  mode = "reveal";
-  revealStart = performance.now();
+  rockets = [];
+  bursts = [];
+  mode = "celebration";
+  celebrationStart = performance.now();
+  lastLaunch = 0;
+  launchRocket();
+  launchRocket();
 }
 
 function backToEntry() {
   mode = "entry";
   particles = [];
+  rockets = [];
+  bursts = [];
+  pendingFallback = false;
   fallbackPanel.hidden = true;
   controls.classList.remove("show");
   controls.hidden = true;
@@ -598,13 +624,30 @@ function frame(t) {
   lastT = t;
   try {
     drawBackground(t);
-    if (mode === "entry") drawVortex(t);
-    drawLanterns(t, dt);
+    if (mode !== "entry") {
+      drawLanterns(t, dt);
+      drawRockets(dt);
+      drawBursts(dt);
+    }
+    if (mode === "celebration") {
+      if (t - lastLaunch > 330) {
+        lastLaunch = t;
+        launchRocket();
+        if (Math.random() < 0.5) launchRocket();
+      }
+      if (t - celebrationStart > (reduceMotion ? 300 : 2600)) {
+        if (pendingFallback) {
+          showFallback();
+        } else {
+          mode = "reveal";
+          revealStart = t;
+        }
+      }
+    }
     if ((mode === "reveal" || mode === "done") && fallbackPanel.hidden) drawParticles(t);
-    drawBursts(dt);
-    if (mode === "done" && fallbackPanel.hidden && t - lastBurst > 4200 && !reduceMotion) {
+    if (mode === "done" && fallbackPanel.hidden && t - lastBurst > 3800 && !reduceMotion) {
       lastBurst = t;
-      burst(W * (0.15 + Math.random() * 0.7), stageH * (0.14 + Math.random() * 0.3));
+      launchRocket();
     }
   } catch (_) {
     if (!frameFailed) {
