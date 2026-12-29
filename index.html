@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Happy New Year Studio</title>
+  <meta name="description" content="Type your name and watch thousands of tiny letters swirl together into a golden Happy New Year greeting." />
+  <meta name="theme-color" content="#07030f" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Great+Vibes&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="Animated Happy New Year greeting made of tiny letters"></canvas>
+
+  <header class="topbar">
+    <div class="brand">HAPPY NEW YEAR <span>STUDIO</span></div>
+    <div class="year" id="yearLabel">2027</div>
+  </header>
+
+  <main class="entry" id="entryPanel">
+    <p class="eyebrow">✦ &nbsp;THOUSANDS OF LETTERS, ONE WISH&nbsp; ✦</p>
+    <h1>Happy<br />New Year</h1>
+    <p class="sub">Write your name. The letters will find their place.</p>
+
+    <form id="nameForm" autocomplete="off">
+      <label for="nameInput">Your name</label>
+      <input id="nameInput" name="name" type="text" maxlength="24"
+             placeholder="e.g. Abderrahim" dir="auto" required />
+      <button type="submit" id="revealBtn">Reveal my year <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="hint">You will get a link you can share with anyone.</p>
+  </main>
+
+  <nav class="controls" id="controls" hidden aria-label="Greeting actions">
+    <button type="button" id="replayBtn">↻ Replay</button>
+    <button type="button" id="copyBtn">Copy share link</button>
+    <button type="button" id="saveBtn">Save picture</button>
+    <button type="button" id="changeBtn">Change name</button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="codebar" aria-hidden="true">
+    <div class="code-head">
+      <span id="codeFn">name()</span>
+      <span id="codeLn">Ln 101</span>
+    </div>
+    <pre id="codeBody"></pre>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
