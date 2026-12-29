@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A little surprise awaits...</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Great+Vibes&family=JetBrains+Mono:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css?v=1">
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<section id="entry">
+  <h1>A little surprise awaits...</h1>
+  <input id="nameInput" type="text" placeholder="Enter your name" autocomplete="off" maxlength="24">
+  <button id="revealBtn" type="button">Reveal My Surprise ✨</button>
+</section>
+
+<div id="fallback" hidden>
+  <p>Happy New Year</p>
+  <p id="fallbackName"></p>
+</div>
+
+<nav id="controls" hidden>
+  <button id="replayBtn" type="button">Replay</button>
+  <button id="copyBtn" type="button">Copy share link</button>
+  <button id="saveBtn" type="button">Save picture</button>
+  <button id="changeBtn" type="button">Change name</button>
+</nav>
+
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/gsap.min.js"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
