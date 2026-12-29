@@ -268,39 +268,27 @@ function buildParticles(name, settled) {
   const step = phone ? 4 : 3;
   const lines = [
     { pts: capLine(sample("HAPPY", yHappy, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 300 : 1400), delay: 0 },
-    { pts: capLine(sample("NEW YEAR", yNewYear, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 330 : 1600), delay: 1500 },
-    { pts: capLine(sample(name, yName, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, ROSE, phone ? 3 : 2, true), phone ? 420 : 1800), delay: 3000 },
-    { pts: capLine(sample(`✦ ${YEAR} ✦`, yYear, "600", '"JetBrains Mono", monospace', yearSize, GOLD, 2, false), phone ? 100 : 400), delay: 4500 },
+    { pts: capLine(sample("NEW YEAR", yNewYear, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false), phone ? 330 : 1600), delay: 1400 },
+    { pts: capLine(sample(name, yName, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, ROSE, phone ? 3 : 2, true), phone ? 420 : 1800), delay: 2800 },
   ];
 
-  const ornPts = [];
-  const ornW = Math.min(maxW * 0.52, 460);
-  for (let x = cx - ornW / 2; x <= cx + ornW / 2; x += 8) {
-    if (Math.abs(x - cx) < 16) continue;
-    ornPts.push({ tx: x, ty: yOrnament, color: "#f2c14e" });
-  }
-  ornPts.push({ tx: cx, ty: yOrnament, color: "#fff3d6" });
-  lines.push({ pts: ornPts, delay: 4500 });
 
   particles = [];
   for (const line of lines) {
-    // Vortex centre = the word's own centre.
-    let sumY = 0;
-    for (const q of line.pts) sumY += q.ty;
-    const lineCy = line.pts.length ? sumY / line.pts.length : cy;
+    // Like the videos: characters populate in place at a growth front.
+    // The word grows bottom-to-top: solid below, ragged sparse tip above.
+    let top = Infinity, bottom = -Infinity;
+    for (const q of line.pts) { top = Math.min(top, q.ty); bottom = Math.max(bottom, q.ty); }
+    const span = Math.max(1, bottom - top);
     for (const q of line.pts) {
+      const heightFrac = (bottom - q.ty) / span;
       particles.push({
         tx: q.tx,
         ty: q.ty,
-        cx,
-        cy: lineCy,
-        r0: 55 + Math.random() * Math.min(W, stageH) * 0.42,
-        a0: Math.random() * Math.PI * 2,
-        spin: (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.4),
         ax: ((Math.random() * glyphs.length) | 0) * CELL,
         ay: colorRow.get(q.color) || 0,
-        delay: reduceMotion ? 0 : line.delay + Math.random() * 260,
-        dur: reduceMotion ? 60 : 1150 + Math.random() * 350,
+        delay: reduceMotion ? 0 : line.delay + heightFrac * 950 + Math.random() * 240,
+        dur: reduceMotion ? 60 : 300,
       });
     }
   }
@@ -364,12 +352,8 @@ function drawParticles(t) {
     if (k <= 0) { allSettled = false; continue; }
     if (k < 1) allSettled = false;
     const e = k >= 1 ? 1 : easeOutCubic(k);
-    const ang = p.a0 + e * p.spin;
-    const r = p.r0 * (1 - e * 0.5);
-    const vx = p.cx + Math.cos(ang) * r;
-    const vy = p.cy + Math.sin(ang) * r * 0.62;
-    const x = vx + (p.tx - vx) * e;
-    const y = vy + (p.ty - vy) * e;
+    const x = p.tx;
+    const y = p.ty + (1 - e) * 7;
     if (y > stageH + 16 || y < -16 || x < -16 || x > W + 16) continue;
     const alpha = Math.round((0.35 + 0.65 * e) * 10) / 10;
     if (alpha !== lastAlpha) {
