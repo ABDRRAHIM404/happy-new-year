@@ -285,20 +285,20 @@ function buildParticles(name, settled) {
     { tx: cx, ty: yOrnament, color: "#fff3d6" }
   );
 
-  // Bottom line builds first, then upward.
+  // One by one, in sequence: HAPPY -> NEW YEAR -> name -> year.
   layers = [
-    makeLayer(namePts, 0, phone ? 11 : 10),
-    makeLayer(ornPts, 170, 10),
-    makeLayer(newPts, 340, phone ? 11 : 10),
-    makeLayer(happyPts, 510, phone ? 11 : 10),
-    makeLayer(yearPts, 680, 10),
+    makeLayer(happyPts, 0, phone ? 11 : 10),
+    makeLayer(newPts, 800, phone ? 11 : 10),
+    makeLayer(namePts, 1600, phone ? 11 : 10),
+    makeLayer(ornPts, 2400, 10),
+    makeLayer(yearPts, 2550, 10),
   ].filter(Boolean);
 
   const total = layers.reduce((a, l) => a + l.count, 0);
   particles = new Array(total);
 
   // A few loose code letters float up while it builds.
-  sparkles = Array.from({ length: 80 }, () => ({
+  sparkles = Array.from({ length: 50 }, () => ({
     x: Math.random() * W,
     y: stageH * (0.35 + Math.random() * 0.75),
     vy: 40 + Math.random() * 90,
@@ -353,7 +353,7 @@ function drawParticles(t) {
     return;
   }
   const elapsed = t - revealStart;
-  const dur = reduceMotion ? 80 : 900;
+  const dur = reduceMotion ? 80 : 750;
   let allSettled = true;
 
   for (const l of layers) {
@@ -432,16 +432,16 @@ function burst(x, y, mainColor) {
     ? [mainColor, mainColor, "#ffe3a3", "#ffffff"]
     : ["#f2c14e", "#ffe3a3", "#ff8fab", "#b8a7ff", "#ffffff"];
   const sparks = [];
-  const n = 38;
+  const n = 72;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
-    const v = 60 + Math.random() * 170;
+    const v = 70 + Math.random() * 240;
     sparks.push({
       x, y,
       vx: Math.cos(a) * v,
       vy: Math.sin(a) * v,
       life: 1,
-      decay: 0.55 + Math.random() * 0.5,
+      decay: 0.42 + Math.random() * 0.4,
       sprite: glyphSprite(
         GLYPHS[(Math.random() * GLYPHS.length) | 0],
         colors[(Math.random() * colors.length) | 0],
@@ -521,6 +521,8 @@ async function reveal(name) {
   mode = "celebration";
   celebrationStart = performance.now();
   lastLaunch = 0;
+  launchRocket();
+  launchRocket();
   launchRocket();
   launchRocket();
 }
@@ -616,15 +618,18 @@ function frame(t) {
       drawBursts(dt);
     }
     if (mode === "celebration") {
-      if (t - lastLaunch > 430) {
+      if (t - lastLaunch > 240) {
         lastLaunch = t;
         launchRocket();
         if (Math.random() < 0.5) launchRocket();
       }
-      if (t - celebrationStart > (reduceMotion ? 300 : 1800)) {
+      if (t - celebrationStart > (reduceMotion ? 300 : 2400)) {
         if (pendingFallback) {
           showFallback();
         } else {
+          // Fireworks finish, then the words build clean at 60fps.
+          rockets = [];
+          bursts = [];
           mode = "reveal";
           revealStart = t;
         }
