@@ -178,3 +178,16 @@ body {
   text-shadow: 0 0 30px rgba(255, 143, 171, 0.45);
   overflow-wrap: anywhere;
 }
+
+/* Night sky fades in after the name; CSS paints it once, canvas stays clear. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 42%, #341a63 0%, #190a33 46%, #05020c 100%);
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  pointer-events: none;
+}
+body.night::before { opacity: 1; }
+#scene { z-index: 1; }

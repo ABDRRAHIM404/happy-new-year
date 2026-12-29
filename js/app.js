@@ -37,7 +37,6 @@ let pendingFallback = false;
 let silhouette = [];
 let silhouetteCanvas = null;
 let silhouetteY = 0;
-let bgCanvas = null;
 
 const GLYPHS = "HAPPYNEWYEAR0123456789*+.:·✦";
 const GOLD = ["#fff3d6", "#ffe3a3", "#f2c14e", "#e8a91c", "#ffd97a"];
@@ -53,16 +52,16 @@ function resize() {
   canvas.width = Math.round(W * DPR);
   canvas.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  paintBackgroundCache();
   makeStars();
   makeLanterns();
   if ((mode === "celebration" || mode === "reveal" || mode === "done") && currentName && !pendingFallback) {
     buildParticles(currentName, mode === "done");
+    if (mode === "done") buildSettledCache();
   }
 }
 
 function makeStars() {
-  const count = Math.round((W * stageH) / 16000);
+  const count = Math.round((W * stageH) / 26000);
   stars = Array.from({ length: count }, () => ({
     x: Math.random() * W,
     y: Math.random() * stageH,
@@ -104,7 +103,7 @@ const lanternSprite = (() => {
 })();
 
 function makeLanterns() {
-  const count = W < 560 ? 14 : 24;
+  const count = W < 560 ? 9 : 18;
   lanterns = Array.from({ length: count }, () => spawnLantern(true));
 }
 
@@ -137,32 +136,17 @@ function drawLanterns(t, dt) {
 
 /* ---------------- background ---------------- */
 
-function paintBackgroundCache() {
-  bgCanvas = document.createElement("canvas");
-  bgCanvas.width = Math.max(2, Math.round(W));
-  bgCanvas.height = Math.max(2, Math.round(H));
-  const g = bgCanvas.getContext("2d");
-  const grad = g.createRadialGradient(W / 2, stageH * 0.42, 40, W / 2, stageH * 0.42, Math.max(W, stageH) * 0.85);
-  grad.addColorStop(0, "#341a63");
-  grad.addColorStop(0.45, "#190a33");
-  grad.addColorStop(1, "#05020c");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, W, H);
-}
-
 function drawBackground(t, forSave = false) {
   ctx.clearRect(0, 0, W, H);
-  if (bgCanvas) {
-    let alpha = 0;
-    if (forSave || mode === "reveal" || mode === "done") alpha = 1;
-    else if (mode === "celebration") alpha = Math.min(1, (t - celebrationStart) / 1400);
-    if (alpha > 0) {
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(bgCanvas, 0, 0, W, H);
-      ctx.globalAlpha = 1;
-    }
+  if (forSave) {
+    const grad = ctx.createRadialGradient(W / 2, stageH * 0.42, 40, W / 2, stageH * 0.42, Math.max(W, stageH) * 0.85);
+    grad.addColorStop(0, "#341a63");
+    grad.addColorStop(0.45, "#190a33");
+    grad.addColorStop(1, "#05020c");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
   }
-  if (mode === "entry" && !forSave) return;
+  if ((mode === "entry" || mode === "reveal") && !forSave) return;
   ctx.fillStyle = "#fff6dd";
 
   for (const s of stars) {
@@ -223,7 +207,7 @@ function buildParticles(name, settled) {
   const cx = W / 2;
   const maxW = W * (W < 560 ? 0.94 : 0.86);
   const base = Math.min(W, stageH);
-  const step = W < 560 ? 4 : 3;
+  const step = W < 560 ? 5 : 3;
   const points = [];
   silhouette = [];
 
@@ -286,7 +270,7 @@ function buildParticles(name, settled) {
   sampleLine(g, name, cx, yName, ROSE, W < 560 ? 3 : 2, points, 1.3);
 
   // Cap the particle count for smooth phones, keeping an even spread.
-  const cap = W < 560 ? 3400 : 9000;
+  const cap = W < 560 ? 2200 : 9000;
   let chosen = points;
   if (points.length > cap) {
     chosen = [];
@@ -344,19 +328,48 @@ function glyphSprite(glyph, color, size) {
   let sprite = spriteCache.get(key);
   if (!sprite) {
     sprite = document.createElement("canvas");
-    sprite.width = sprite.height = 40;
+    sprite.width = sprite.height = 16;
     const g = sprite.getContext("2d");
-    g.font = `${size * 2}px "JetBrains Mono", monospace`;
+    g.font = `${Math.max(5, size * 0.85)}px "JetBrains Mono", monospace`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillStyle = color;
-    g.fillText(glyph, 20, 21);
+    g.fillText(glyph, 8, 8.5);
     spriteCache.set(key, sprite);
   }
   return sprite;
 }
 
+let settledCanvas = null;
+let settledY = 0;
+function buildSettledCache() {
+  if (!particles.length) return;
+  let minY = Infinity, maxY = -Infinity;
+  for (const p of particles) {
+    if (p.ty < minY) minY = p.ty;
+    if (p.ty > maxY) maxY = p.ty;
+  }
+  settledY = Math.max(0, Math.floor(minY - 24));
+  const h = Math.min(stageH - settledY, Math.ceil(maxY - settledY + 24));
+  settledCanvas = document.createElement("canvas");
+  settledCanvas.width = Math.max(2, Math.round(W));
+  settledCanvas.height = Math.max(2, h);
+  const g = settledCanvas.getContext("2d");
+  if (silhouetteCanvas) {
+    g.globalAlpha = 0.18;
+    g.drawImage(silhouetteCanvas, 0, silhouetteY - settledY, W, silhouetteCanvas.height);
+    g.globalAlpha = 1;
+  }
+  for (const p of particles) {
+    g.drawImage(p.sprite, p.tx - 8, p.ty - settledY - 8);
+  }
+}
+
 function drawParticles(t) {
+  if (mode === "done" && settledCanvas && pointer.x < -1000) {
+    ctx.drawImage(settledCanvas, 0, settledY, W, settledCanvas.height);
+    return;
+  }
   const elapsed = t - revealStart;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -366,11 +379,12 @@ function drawParticles(t) {
   // so the greeting glows like the lantern-lit scene it came from.
   const glowK = Math.min(1, Math.max(0, elapsed / 2000));
   if (glowK > 0 && silhouetteCanvas) {
-    ctx.globalAlpha = 0.13 * glowK;
+    ctx.globalAlpha = 0.18 * glowK;
     ctx.drawImage(silhouetteCanvas, 0, silhouetteY, W, silhouetteCanvas.height);
     ctx.globalAlpha = 1;
   }
 
+  let lastAlpha = -1;
   for (const p of particles) {
     const k = Math.min(1, Math.max(0, (elapsed - p.delay) / p.dur));
     if (k < 1) allSettled = false;
@@ -383,10 +397,6 @@ function drawParticles(t) {
     let y = p.sy + (p.ty - p.sy) * e + Math.sin(sa) * swirl * (1 - e);
 
     if (k >= 1) {
-      // Gentle breathing once settled.
-      const breathe = Math.sin(t / 1500 + p.phase);
-      x += breathe * 1.1;
-      y += breathe * 0.7;
       // Pointer pushes letters aside, they spring back.
       const dx = x - pointer.x;
       const dy = y - pointer.y;
@@ -400,14 +410,19 @@ function drawParticles(t) {
     }
 
     p.x = x; p.y = y;
-    const twinkle = 0.72 + 0.28 * Math.sin(t / 420 + p.phase * 3);
-    ctx.globalAlpha = (0.25 + 0.75 * e) * twinkle;
-    ctx.drawImage(p.sprite, x - 9, y - 9, 18, 18);
+    if (y > stageH + 18 || y < -18 || x < -18 || x > W + 18) continue;
+    const alpha = Math.round((0.3 + 0.7 * e) * 10) / 10;
+    if (alpha !== lastAlpha) {
+      ctx.globalAlpha = alpha;
+      lastAlpha = alpha;
+    }
+    ctx.drawImage(p.sprite, x - 8, y - 8);
   }
   ctx.globalAlpha = 1;
 
   if (allSettled && mode === "reveal") {
     mode = "done";
+    buildSettledCache();
     controls.hidden = false;
     requestAnimationFrame(() => controls.classList.add("show"));
     burst(W * 0.24, stageH * 0.3);
@@ -428,9 +443,6 @@ function launchRocket() {
 }
 
 function drawRockets(dt) {
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = '11px "JetBrains Mono", monospace';
   rockets = rockets.filter((r) => r.y > r.targetY);
   for (const r of rockets) {
     r.y += (r.vy * dt) / 1000;
@@ -440,13 +452,13 @@ function drawRockets(dt) {
       r.y = -9999;
       continue;
     }
-    ctx.globalAlpha = 0.95;
     ctx.fillStyle = r.hue;
-    ctx.fillText("*", r.x, r.y);
-    ctx.globalAlpha = 0.45;
-    ctx.fillText(":", r.x, r.y + 14);
-    ctx.globalAlpha = 0.2;
-    ctx.fillText(".", r.x, r.y + 26);
+    ctx.globalAlpha = 0.95;
+    ctx.fillRect(r.x - 1.5, r.y - 3, 3, 6);
+    ctx.globalAlpha = 0.4;
+    ctx.fillRect(r.x - 1, r.y + 8, 2, 8);
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(r.x - 1, r.y + 20, 2, 10);
   }
   ctx.globalAlpha = 1;
 }
@@ -456,7 +468,7 @@ function burst(x, y, mainColor) {
     ? [mainColor, mainColor, "#ffe3a3", "#ffffff"]
     : ["#f2c14e", "#ffe3a3", "#ff8fab", "#b8a7ff", "#ffffff"];
   const sparks = [];
-  const n = 46;
+  const n = 38;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
     const v = 60 + Math.random() * 170;
@@ -466,17 +478,17 @@ function burst(x, y, mainColor) {
       vy: Math.sin(a) * v,
       life: 1,
       decay: 0.55 + Math.random() * 0.5,
-      color: colors[(Math.random() * colors.length) | 0],
-      glyph: GLYPHS[(Math.random() * GLYPHS.length) | 0],
+      sprite: glyphSprite(
+        GLYPHS[(Math.random() * GLYPHS.length) | 0],
+        colors[(Math.random() * colors.length) | 0],
+        8
+      ),
     });
   }
   bursts.push(sparks);
 }
 
 function drawBursts(dt) {
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = '10px "JetBrains Mono", monospace';
   bursts = bursts.filter((sparks) => sparks.some((s) => s.life > 0));
   for (const sparks of bursts) {
     for (const s of sparks) {
@@ -486,8 +498,7 @@ function drawBursts(dt) {
       s.x += (s.vx * dt) / 1000;
       s.y += (s.vy * dt) / 1000;
       ctx.globalAlpha = Math.max(0, s.life);
-      ctx.fillStyle = s.color;
-      ctx.fillText(s.glyph, s.x, s.y);
+      ctx.drawImage(s.sprite, s.x - 8, s.y - 8);
     }
   }
   ctx.globalAlpha = 1;
@@ -540,6 +551,7 @@ async function reveal(name) {
     pendingFallback = true;
   }
   entryPanel.classList.add("gone");
+  document.body.classList.add("night");
   rockets = [];
   bursts = [];
   mode = "celebration";
@@ -552,9 +564,11 @@ async function reveal(name) {
 function backToEntry() {
   mode = "entry";
   particles = [];
+  settledCanvas = null;
   rockets = [];
   bursts = [];
   pendingFallback = false;
+  document.body.classList.remove("night");
   fallbackPanel.hidden = true;
   controls.classList.remove("show");
   controls.hidden = true;
@@ -619,7 +633,14 @@ canvas.addEventListener("pointerdown", (ev) => {
 
 let lastT = performance.now();
 let frameFailed = false;
+let lastDrawT = 0;
 function frame(t) {
+  // Once settled, 30fps is plenty for lanterns and saves the battery.
+  if (mode === "done" && t - lastDrawT < 33) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  lastDrawT = t;
   const dt = Math.min(50, t - lastT);
   lastT = t;
   try {
@@ -630,7 +651,7 @@ function frame(t) {
       drawBursts(dt);
     }
     if (mode === "celebration") {
-      if (t - lastLaunch > 330) {
+      if (t - lastLaunch > 430) {
         lastLaunch = t;
         launchRocket();
         if (Math.random() < 0.5) launchRocket();
