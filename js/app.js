@@ -34,9 +34,6 @@ let rockets = [];
 let celebrationStart = 0;
 let lastLaunch = 0;
 let pendingFallback = false;
-let silhouette = [];
-let silhouetteCanvas = null;
-let silhouetteY = 0;
 
 const GLYPHS = "HAPPYNEWYEAR0123456789*+.:·✦";
 const GOLD = ["#fff3d6", "#ffe3a3", "#f2c14e", "#e8a91c", "#ffd97a"];
@@ -195,7 +192,15 @@ function sampleLine(g, text, cx, cy, palette, step, out, sizeScale = 1) {
   }
 }
 
+let layers = [];
+let sparkles = [];
+let settledCanvas = null;
+let settledY = 0;
+
 function buildParticles(name, settled) {
+  // The greeting is pre-built ONCE as dense layers of tiny code letters
+  // (one layer per line). Animating = drawing 5 pictures, so building
+  // runs at 60fps even on weak phones, and letters stay bold, not faded.
   const off = document.createElement("canvas");
   off.width = Math.max(2, Math.round(W));
   off.height = Math.max(2, Math.round(stageH));
@@ -207,18 +212,10 @@ function buildParticles(name, settled) {
   const cx = W / 2;
   const maxW = W * (W < 560 ? 0.94 : 0.86);
   const base = Math.min(W, stageH);
-  const step = W < 560 ? 5 : 3;
-  const points = [];
-  silhouette = [];
-
-  // Layout, top to bottom: year, HAPPY, NEW YEAR, ornament, name.
   const phone = W < 560;
   const yearSize = Math.max(17, base * (phone ? 0.058 : 0.052));
   const happySize = base * (phone ? 0.22 : 0.185);
   const nameSize = base * (phone ? 0.27 : 0.18);
-
-  // On a phone the greeting spreads over the full portrait height,
-  // like the vertical reel it came from.
   const cy = stageH * (phone ? 0.47 : 0.44);
   const spread = phone ? 1.55 : 1;
   const yYear = cy - happySize * 1.88 * spread;
@@ -226,197 +223,164 @@ function buildParticles(name, settled) {
   const yNewYear = cy - happySize * 0.02 * spread;
   const yOrnament = cy + happySize * 0.66 * spread;
   const yName = yOrnament + nameSize * (phone ? 1.0 : 0.82);
-
-  const remember = (text, y, color) =>
-    silhouette.push({ text, x: cx, y, font: g.font, color });
-
-  g.clearRect(0, 0, off.width, off.height);
-  fitFont(g, `✦ ${YEAR} ✦`, "600", '"JetBrains Mono", monospace', yearSize, maxW);
-  remember(`✦ ${YEAR} ✦`, yYear, "#ffe3a3");
-  for (const [dx, dy] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]])
-    g.fillText(`✦ ${YEAR} ✦`, cx + dx, yYear + dy);
-  sampleLine(g, `✦ ${YEAR} ✦`, cx, yYear, GOLD, 2, points, 1.05);
-
-  g.clearRect(0, 0, off.width, off.height);
-  fitFont(g, "HAPPY", "700", '"Cinzel", Georgia, serif', happySize, maxW);
-  remember("HAPPY", yHappy, "#f2c14e");
-  g.fillText("HAPPY", cx, yHappy);
-  sampleLine(g, "HAPPY", cx, yHappy, GOLD, step, points);
-
-  g.clearRect(0, 0, off.width, off.height);
-  fitFont(g, "NEW YEAR", "700", '"Cinzel", Georgia, serif', happySize, maxW);
-  remember("NEW YEAR", yNewYear, "#f2c14e");
-  g.fillText("NEW YEAR", cx, yNewYear);
-  sampleLine(g, "NEW YEAR", cx, yNewYear, GOLD, step, points);
-
-  // Ornament: a line of tiny stars with a diamond in the middle.
-  const ornW = Math.min(maxW * 0.52, 460);
-  for (let x = cx - ornW / 2; x <= cx + ornW / 2; x += step * 1.7) {
-    const d = Math.abs(x - cx);
-    if (d < 16) continue;
-    points.push({ tx: x, ty: yOrnament, color: "#f2c14e" });
-  }
-  points.push({ tx: cx, ty: yOrnament - 7, color: "#ffe3a3" });
-  points.push({ tx: cx - 7, ty: yOrnament, color: "#ffe3a3" });
-  points.push({ tx: cx + 7, ty: yOrnament, color: "#ffe3a3" });
-  points.push({ tx: cx, ty: yOrnament + 7, color: "#ffe3a3" });
-  points.push({ tx: cx, ty: yOrnament, color: "#fff3d6" });
-
-  g.clearRect(0, 0, off.width, off.height);
-  fitFont(g, name, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, maxW);
-  remember(name, yName, "#ff8fab");
-  for (const [dx, dy] of [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]])
-    g.fillText(name, cx + dx, yName + dy);
-  sampleLine(g, name, cx, yName, ROSE, W < 560 ? 3 : 2, points, 1.3);
-
-  // Cap the particle count for smooth phones, keeping an even spread.
-  const cap = W < 560 ? 2200 : 9000;
-  let chosen = points;
-  if (points.length > cap) {
-    chosen = [];
-    const stride = points.length / cap;
-    for (let i = 0; i < cap; i++) chosen.push(points[Math.floor(i * stride)]);
-  }
-
-  silhouetteY = Math.max(0, Math.floor(yYear - happySize * 0.7));
-  const silhouetteH = Math.min(stageH - silhouetteY, Math.ceil(yName - silhouetteY + nameSize * 0.8));
-  silhouetteCanvas = document.createElement("canvas");
-  silhouetteCanvas.width = Math.max(2, Math.round(W));
-  silhouetteCanvas.height = Math.max(2, silhouetteH);
-  const sg = silhouetteCanvas.getContext("2d");
-  sg.textAlign = "center";
-  sg.textBaseline = "middle";
-  sg.shadowColor = "rgba(242,193,78,0.9)";
-  sg.shadowBlur = 20;
-  for (const line of silhouette) {
-    sg.font = line.font;
-    sg.fillStyle = line.color;
-    sg.fillText(line.text, line.x, line.y - silhouetteY);
-  }
-
   const nameGlyphs = (name.replace(/\s+/g, "") + GLYPHS).toUpperCase();
-  particles = chosen.map((p, i) => {
-    // Start on a wide spiral so the greeting visibly swirls together.
-    const glyph = nameGlyphs[(Math.random() * nameGlyphs.length) | 0];
-    const size = [7, 8.5, 10][(Math.random() * 3) | 0] * (p.sizeScale || 1);
-    const sx = p.tx + (Math.random() - 0.5) * 90;
-    const sy = stageH + 30 + Math.random() * 260;
-    return {
-      ...p,
-      sx,
-      sy,
-      angle: Math.random() * Math.PI * 2,
-      glyph,
-      size,
-      sprite: glyphSprite(glyph, p.color, size),
-      // Bottom lines land first, the greeting builds upward.
-      delay: reduceMotion ? 0 : (1 - p.ty / stageH) * 750 + Math.random() * 260,
-      dur: reduceMotion ? 60 : 1250 + Math.random() * 550,
-      phase: Math.random() * Math.PI * 2,
-      x: settled ? p.tx : sx,
-      y: settled ? p.ty : sy,
-    };
-  });
+
+  function sample(text, y, weight, family, size, palette, step, thick) {
+    g.clearRect(0, 0, off.width, off.height);
+    fitFont(g, text, weight, family, size, maxW);
+    const offsets = thick
+      ? [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]
+      : [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]];
+    for (const [dx, dy] of offsets) g.fillText(text, cx + dx, y + dy);
+    const pts = [];
+    sampleLine(g, text, cx, y, palette, step, pts);
+    return pts;
+  }
+
+  function makeLayer(pts, delay, glyphPx) {
+    if (!pts.length) return null;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const q of pts) {
+      if (q.tx < minX) minX = q.tx;
+      if (q.tx > maxX) maxX = q.tx;
+      if (q.ty < minY) minY = q.ty;
+      if (q.ty > maxY) maxY = q.ty;
+    }
+    const pad = 16;
+    const x = Math.max(0, Math.floor(minX - pad));
+    const y = Math.max(0, Math.floor(minY - pad));
+    const w = Math.min(W - x, Math.ceil(maxX - minX + pad * 2));
+    const h = Math.min(stageH - y, Math.ceil(maxY - minY + pad * 2));
+    const c = document.createElement("canvas");
+    c.width = Math.max(2, w);
+    c.height = Math.max(2, h);
+    const lg = c.getContext("2d");
+    lg.textAlign = "center";
+    lg.textBaseline = "middle";
+    lg.font = `700 ${glyphPx}px "JetBrains Mono", monospace`;
+    for (const q of pts) {
+      lg.fillStyle = q.color;
+      lg.fillText(nameGlyphs[(Math.random() * nameGlyphs.length) | 0], q.tx - x, q.ty - y);
+    }
+    return { canvas: c, x, y, w, h, delay, count: pts.length };
+  }
+
+  const step = phone ? 4 : 3;
+  const yearPts = sample(`✦ ${YEAR} ✦`, yYear, "600", '"JetBrains Mono", monospace', yearSize, GOLD, 2, false);
+  const happyPts = sample("HAPPY", yHappy, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false);
+  const newPts = sample("NEW YEAR", yNewYear, "700", '"Cinzel", Georgia, serif', happySize, GOLD, step, false);
+  const namePts = sample(name, yName, "400", '"Great Vibes", "Segoe Script", cursive', nameSize, ROSE, phone ? 3 : 2, true);
+
+  const ornPts = [];
+  const ornW = Math.min(maxW * 0.52, 460);
+  for (let x = cx - ornW / 2; x <= cx + ornW / 2; x += 7) {
+    if (Math.abs(x - cx) < 16) continue;
+    ornPts.push({ tx: x, ty: yOrnament, color: "#f2c14e" });
+  }
+  ornPts.push(
+    { tx: cx, ty: yOrnament - 7, color: "#ffe3a3" },
+    { tx: cx - 7, ty: yOrnament, color: "#ffe3a3" },
+    { tx: cx + 7, ty: yOrnament, color: "#ffe3a3" },
+    { tx: cx, ty: yOrnament + 7, color: "#ffe3a3" },
+    { tx: cx, ty: yOrnament, color: "#fff3d6" }
+  );
+
+  // Bottom line builds first, then upward.
+  layers = [
+    makeLayer(namePts, 0, phone ? 11 : 10),
+    makeLayer(ornPts, 170, 10),
+    makeLayer(newPts, 340, phone ? 11 : 10),
+    makeLayer(happyPts, 510, phone ? 11 : 10),
+    makeLayer(yearPts, 680, 10),
+  ].filter(Boolean);
+
+  const total = layers.reduce((a, l) => a + l.count, 0);
+  particles = new Array(total);
+
+  // A few loose code letters float up while it builds.
+  sparkles = Array.from({ length: 80 }, () => ({
+    x: Math.random() * W,
+    y: stageH * (0.35 + Math.random() * 0.75),
+    vy: 40 + Math.random() * 90,
+    sprite: glyphSprite(
+      nameGlyphs[(Math.random() * nameGlyphs.length) | 0],
+      GOLD[(Math.random() * GOLD.length) | 0],
+      9
+    ),
+    alpha: 0.35 + Math.random() * 0.6,
+  }));
+
+  settledCanvas = null;
+  if (settled) buildSettledCache();
 }
 
 function easeOutCubic(k) { return 1 - Math.pow(1 - k, 3); }
 
-/* Pre-rendered glyph sprites: drawing 10k tiny letters stays smooth. */
+/* Pre-rendered glyph sprites for fireworks and sparkles. */
 const spriteCache = new Map();
 function glyphSprite(glyph, color, size) {
   const key = glyph + "|" + color + "|" + size;
   let sprite = spriteCache.get(key);
   if (!sprite) {
     sprite = document.createElement("canvas");
-    sprite.width = sprite.height = 16;
+    sprite.width = sprite.height = 20;
     const g = sprite.getContext("2d");
-    g.font = `${Math.max(5, size * 0.85)}px "JetBrains Mono", monospace`;
+    g.font = `${Math.max(6, size * 0.9)}px "JetBrains Mono", monospace`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillStyle = color;
-    g.fillText(glyph, 8, 8.5);
+    g.fillText(glyph, 10, 10.5);
     spriteCache.set(key, sprite);
   }
   return sprite;
 }
 
-let settledCanvas = null;
-let settledY = 0;
 function buildSettledCache() {
-  if (!particles.length) return;
-  let minY = Infinity, maxY = -Infinity;
-  for (const p of particles) {
-    if (p.ty < minY) minY = p.ty;
-    if (p.ty > maxY) maxY = p.ty;
-  }
-  settledY = Math.max(0, Math.floor(minY - 24));
-  const h = Math.min(stageH - settledY, Math.ceil(maxY - settledY + 24));
+  if (!layers.length) return;
+  settledY = Math.max(0, Math.min(...layers.map((l) => l.y)));
+  const bottom = Math.max(...layers.map((l) => l.y + l.h));
   settledCanvas = document.createElement("canvas");
   settledCanvas.width = Math.max(2, Math.round(W));
-  settledCanvas.height = Math.max(2, h);
+  settledCanvas.height = Math.max(2, Math.ceil(bottom - settledY));
   const g = settledCanvas.getContext("2d");
-  if (silhouetteCanvas) {
-    g.globalAlpha = 0.18;
-    g.drawImage(silhouetteCanvas, 0, silhouetteY - settledY, W, silhouetteCanvas.height);
-    g.globalAlpha = 1;
-  }
-  for (const p of particles) {
-    g.drawImage(p.sprite, p.tx - 8, p.ty - settledY - 8);
-  }
+  for (const l of layers) g.drawImage(l.canvas, l.x, l.y - settledY);
 }
 
 function drawParticles(t) {
-  if (mode === "done" && settledCanvas && pointer.x < -1000) {
-    ctx.drawImage(settledCanvas, 0, settledY, W, settledCanvas.height);
+  if (mode === "done") {
+    if (!settledCanvas) buildSettledCache();
+    if (settledCanvas) ctx.drawImage(settledCanvas, 0, settledY);
     return;
   }
   const elapsed = t - revealStart;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+  const dur = reduceMotion ? 80 : 900;
   let allSettled = true;
 
-  // A faint golden silhouette fades in under the letters as they land,
-  // so the greeting glows like the lantern-lit scene it came from.
-  const glowK = Math.min(1, Math.max(0, elapsed / 2000));
-  if (glowK > 0 && silhouetteCanvas) {
-    ctx.globalAlpha = 0.18 * glowK;
-    ctx.drawImage(silhouetteCanvas, 0, silhouetteY, W, silhouetteCanvas.height);
-    ctx.globalAlpha = 1;
+  for (const l of layers) {
+    const k = Math.min(1, Math.max(0, (elapsed - l.delay) / dur));
+    if (k < 1) allSettled = false;
+    if (k <= 0) continue;
+    const e = easeOutCubic(k);
+    const rise = (1 - e) * 90;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, e * 1.6);
+    // Visible part grows from the bottom of the line upward.
+    ctx.beginPath();
+    ctx.rect(l.x - 4, l.y + rise + l.h * (1 - e), l.w + 8, l.h * e + 4);
+    ctx.clip();
+    ctx.drawImage(l.canvas, l.x, l.y + rise);
+    ctx.restore();
   }
 
-  let lastAlpha = -1;
-  for (const p of particles) {
-    const k = Math.min(1, Math.max(0, (elapsed - p.delay) / p.dur));
-    if (k < 1) allSettled = false;
-    const e = easeOutCubic(k);
-
-    // Spiral swirl that dies away as the letter lands.
-    const swirl = (1 - e) * 42;
-    const sa = p.angle + e * 2.4;
-    let x = p.sx + (p.tx - p.sx) * e + Math.cos(sa) * swirl * (1 - e);
-    let y = p.sy + (p.ty - p.sy) * e + Math.sin(sa) * swirl * (1 - e);
-
-    if (k >= 1) {
-      // Pointer pushes letters aside, they spring back.
-      const dx = x - pointer.x;
-      const dy = y - pointer.y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < 8100 && d2 > 0.01) {
-        const d = Math.sqrt(d2);
-        const push = ((90 - d) / 90) * 26;
-        x += (dx / d) * push;
-        y += (dy / d) * push;
-      }
+  // Loose letters rising through the build.
+  for (const sp of sparkles) {
+    sp.y -= (sp.vy * 16) / 1000;
+    if (sp.y < stageH * 0.08) {
+      sp.y = stageH + 10;
+      sp.x = Math.random() * W;
     }
-
-    p.x = x; p.y = y;
-    if (y > stageH + 18 || y < -18 || x < -18 || x > W + 18) continue;
-    const alpha = Math.round((0.3 + 0.7 * e) * 10) / 10;
-    if (alpha !== lastAlpha) {
-      ctx.globalAlpha = alpha;
-      lastAlpha = alpha;
-    }
-    ctx.drawImage(p.sprite, x - 8, y - 8);
+    ctx.globalAlpha = sp.alpha;
+    ctx.drawImage(sp.sprite, sp.x - 10, sp.y - 10);
   }
   ctx.globalAlpha = 1;
 
@@ -498,7 +462,7 @@ function drawBursts(dt) {
       s.x += (s.vx * dt) / 1000;
       s.y += (s.vy * dt) / 1000;
       ctx.globalAlpha = Math.max(0, s.life);
-      ctx.drawImage(s.sprite, s.x - 8, s.y - 8);
+      ctx.drawImage(s.sprite, s.x - 10, s.y - 10);
     }
   }
   ctx.globalAlpha = 1;
@@ -564,6 +528,7 @@ async function reveal(name) {
 function backToEntry() {
   mode = "entry";
   particles = [];
+  layers = [];
   settledCanvas = null;
   rockets = [];
   bursts = [];
@@ -656,7 +621,7 @@ function frame(t) {
         launchRocket();
         if (Math.random() < 0.5) launchRocket();
       }
-      if (t - celebrationStart > (reduceMotion ? 300 : 2600)) {
+      if (t - celebrationStart > (reduceMotion ? 300 : 1800)) {
         if (pendingFallback) {
           showFallback();
         } else {
